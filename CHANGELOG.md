@@ -1,5 +1,17 @@
 # Changelog
 
+## Version 0.5.1
+
+- feat: Support more `CREATE`, `ALTER`, and `DROP` statements (#111)
+- feat: Support fmt-style braced arguments (#112)
+- feat(cli): Add an in-place SQL file formatter
+- fix: Keep `CREATE OR REPLACE` together on one line
+- fix: End top-level spans at semicolons
+- fix: Avoid a newline before semicolons after `END CASE` and `DO NOTHING` (#138)
+- perf: Avoid rescanning the remaining input for each reserved word
+- chore: Upgrade to Winnow 1.0
+- chore: Require Rust 1.86
+
 ## Version 0.5.0
 
 - feat!: Improve array support (#106)

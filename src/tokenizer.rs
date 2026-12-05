@@ -129,7 +129,7 @@ fn get_next_token<'a>(
 ) -> Result<Token<'a>> {
     alt((
         alt((
-            get_comment_token,
+            |input: &mut _| get_comment_token(input, dialect),
             |input: &mut _| get_type_specifier_token(input, previous_token.clone()),
             |input: &mut _| get_string_token(input, dialect),
             |input: &mut _| get_open_paren_token(input, dialect),
@@ -190,9 +190,9 @@ fn get_whitespace_token<'i>(input: &mut &'i str) -> Result<Token<'i>> {
         })
 }
 
-fn get_comment_token<'i>(input: &mut &'i str) -> Result<Token<'i>> {
+fn get_comment_token<'i>(input: &mut &'i str, dialect: Dialect) -> Result<Token<'i>> {
     dispatch! {any;
-        '#' => till_line_ending.value(TokenKind::LineComment),
+        '#' if dialect != Dialect::PostgreSql => till_line_ending.value(TokenKind::LineComment),
         '-' => ('-', till_line_ending).value(TokenKind::LineComment),
         '/' => ('*', alt((take_until(0.., "*/"), rest)), opt(take(2usize))).value(TokenKind::BlockComment),
         _ => fail,

@@ -1313,6 +1313,38 @@ mod tests {
     }
 
     #[test]
+    fn it_formats_postgres_hash_operators() {
+        let strings = [
+            ("v #> '{a,b}'", "v #> '{a,b}'"),
+            ("v #>> '{a,b}'", "v #>> '{a,b}'"),
+            ("v #- '{a,b}'", "v #- '{a,b}'"),
+            ("a # b", "a # b"),
+            ("p ## q", "p ## q"),
+            (
+                "SELECT v #>> '{a}' FROM t",
+                "SELECT\n  v #>> '{a}'\nFROM\n  t",
+            ),
+        ];
+        let options = FormatOptions {
+            dialect: Dialect::PostgreSql,
+            ..FormatOptions::default()
+        };
+        for (input, output) in &strings {
+            assert_eq!(&format(input, &QueryParams::None, &options), output);
+        }
+    }
+
+    #[test]
+    fn it_keeps_hash_comments_outside_postgres() {
+        let input = "SELECT a # comment\nFROM t";
+        let options = FormatOptions::default();
+        assert_eq!(
+            format(input, &QueryParams::None, &options),
+            "SELECT\n  a # comment\nFROM\n  t"
+        );
+    }
+
+    #[test]
     fn it_keeps_separation_between_multiple_statements() {
         let strings = [
             ("foo;bar;", "foo;\nbar;"),

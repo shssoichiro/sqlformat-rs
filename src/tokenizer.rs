@@ -244,13 +244,23 @@ pub fn take_till_escaping<'a>(
 // 4. single quoted string using '' or \' to escape
 // 5. national character quoted string using N'' or N\' to escape
 // 6. hex(blob literal) does not need to escape
+//
+// PostgreSQL and SQL Server treat a backslash as an ordinary character in
+// '...', "..." and N'...', so \" and \' are only escapes in the generic
+// dialect. PostgreSQL E'...' strings always accept backslash escapes.
 fn get_string_token<'i>(input: &mut &'i str, dialect: Dialect) -> Result<Token<'i>> {
+    let (double_quote_escapes, single_quote_escapes): (&'static [char], &'static [char]) =
+        if dialect == Dialect::Generic {
+            (&['"', '\\'], &['\'', '\\'])
+        } else {
+            (&['"'], &['\''])
+        };
     dispatch! {any;
         '`' => (take_till_escaping('`', &['`']), any).void(),
         '[' if dialect == Dialect::SQLServer => (take_till_escaping(']', &[']']), any).void(),
-        '"' => (take_till_escaping('"', &['"', '\\']), any).void(),
-        '\'' => (take_till_escaping('\'', &['\'', '\\']), any).void(),
-        'N' => ('\'', take_till_escaping('\'', &['\'', '\\']), any).void(),
+        '"' => (take_till_escaping('"', double_quote_escapes), any).void(),
+        '\'' => (take_till_escaping('\'', single_quote_escapes), any).void(),
+        'N' => ('\'', take_till_escaping('\'', single_quote_escapes), any).void(),
         'E' => ('\'', take_till_escaping('\'', &['\'', '\\']), any).void(),
         'x' => ('\'', take_till_escaping('\'', &[]), any).void(),
         'X' => ('\'', take_till_escaping('\'', &[]), any).void(),

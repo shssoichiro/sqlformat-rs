@@ -1293,6 +1293,47 @@ mod tests {
     }
 
     #[test]
+    fn it_keeps_trailing_backslash_in_strings_for_postgres_and_sql_server() {
+        let input = r"SELECT * FROM files WHERE path = 'C:\' OR name = 'readme'";
+        let expected = indoc!(
+            r"
+            SELECT
+              *
+            FROM
+              files
+            WHERE
+              path = 'C:\'
+              OR name = 'readme'"
+        );
+        for dialect in [Dialect::PostgreSql, Dialect::SQLServer] {
+            let options = FormatOptions {
+                dialect,
+                ..Default::default()
+            };
+            assert_eq!(format(input, &QueryParams::None, &options), expected);
+        }
+
+        let options = FormatOptions {
+            dialect: Dialect::PostgreSql,
+            ..Default::default()
+        };
+        assert_eq!(
+            format(
+                r#"SELECT "a\", N'b\', E'c\'d'"#,
+                &QueryParams::None,
+                &options
+            ),
+            indoc!(
+                r#"
+                SELECT
+                  "a\",
+                  N'b\',
+                  E'c\'d'"#
+            )
+        );
+    }
+
+    #[test]
     fn it_formats_postgres_specific_operators() {
         let strings = [
             ("column::int", "column::int"),

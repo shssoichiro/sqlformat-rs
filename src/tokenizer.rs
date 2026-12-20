@@ -95,6 +95,24 @@ pub(crate) enum TokenKind {
     Join,
 }
 
+/// Whether this whitespace separates parts of the same PostgreSQL string literal.
+pub(crate) fn is_string_continuation_whitespace(tokens: &[Token<'_>], index: usize) -> bool {
+    let Some(start) = index.checked_sub(1) else {
+        return false;
+    };
+    let Some([previous, whitespace, next]) =
+        tokens.get(start..).and_then(|tail| tail.first_chunk())
+    else {
+        return false;
+    };
+    whitespace.kind == TokenKind::Whitespace
+        && whitespace.value.contains(['\n', '\r'])
+        && previous.kind == TokenKind::String
+        && previous.value.ends_with('\'')
+        && next.kind == TokenKind::String
+        && next.value.starts_with('\'')
+}
+
 #[derive(Debug, Clone)]
 pub(crate) enum PlaceholderKind<'a> {
     Named(Cow<'a, str>),

@@ -3,8 +3,8 @@ use std::borrow::Cow;
 use crate::indentation::Indentation;
 use crate::inline_block::InlineBlock;
 use crate::params::Params;
-use crate::tokenizer::{Token, TokenKind};
-use crate::{FormatOptions, QueryParams, SpanInfo};
+use crate::tokenizer::{Token, TokenKind, is_string_continuation_whitespace};
+use crate::{Dialect, FormatOptions, QueryParams, SpanInfo};
 
 // -- fmt: off
 // -- fmt: on
@@ -79,7 +79,18 @@ pub(crate) fn format(
 
         match token.kind {
             TokenKind::Whitespace => {
-                // ignore (we do our own whitespace formatting)
+                // A newline between PostgreSQL string fragments is part of the syntax,
+                // even when the rest of the query is formatted on a single line.
+                if options.dialect == Dialect::PostgreSql
+                    && is_string_continuation_whitespace(tokens, index)
+                {
+                    if options.inline {
+                        formatter.trim_spaces_end(&mut formatted_query);
+                        formatted_query.push('\n');
+                    } else {
+                        formatter.add_new_line(&mut formatted_query);
+                    }
+                }
             }
             TokenKind::LineComment => {
                 formatter.format_line_comment(token, &mut formatted_query);
@@ -390,7 +401,9 @@ impl<'a> Formatter<'a> {
         const ADD_WHITESPACE_BETWEEN: &[TokenKind] = &[TokenKind::CloseParen, TokenKind::Reserved];
         const BEFORE_ARRAY: &[TokenKind] =
             &[TokenKind::CloseParen, TokenKind::Word, TokenKind::Reserved];
-        let inlined = self.inline_block.begin_if_possible(self.tokens, self.index);
+        let inlined =
+            self.inline_block
+                .begin_if_possible(self.tokens, self.index, self.options.dialect);
         let previous_non_whitespace_token = self.previous_non_whitespace_token(1);
         let fold_in_top_level = !inlined
             && self.options.max_inline_top_level.is_some()

@@ -57,7 +57,8 @@ pub struct FormatOptions<'a> {
     ///
     /// Default: None
     pub ignore_case_convert: Option<Vec<&'a str>>,
-    /// Keep the query in a single line
+    /// Keep the query in a single line, except for newlines required to continue
+    /// PostgreSQL string literals.
     ///
     /// Default: false
     pub inline: bool,
@@ -527,6 +528,76 @@ mod tests {
         );
 
         assert_eq!(format(input, &QueryParams::None, &options), expected);
+    }
+
+    #[test]
+    fn it_preserves_postgresql_string_continuations() {
+        let options = FormatOptions {
+            dialect: Dialect::PostgreSql,
+            ..Default::default()
+        };
+        for (input, expected) in [
+            ("SELECT 'a'\n'b';", "SELECT\n  'a'\n  'b';"),
+            (
+                "SELECT E'a'\r\n  'b'\r'c';",
+                "SELECT\n  E'a'\n  'b'\n  'c';",
+            ),
+        ] {
+            let formatted = format(input, &QueryParams::None, &options);
+            assert_eq!(formatted, expected);
+            assert_eq!(format(&formatted, &QueryParams::None, &options), formatted);
+        }
+    }
+
+    #[test]
+    fn it_preserves_postgresql_string_continuations_in_inline_mode() {
+        let options = FormatOptions {
+            dialect: Dialect::PostgreSql,
+            inline: true,
+            ..Default::default()
+        };
+        let input = "SELECT 'a'\n'b';";
+        let formatted = format(input, &QueryParams::None, &options);
+        assert_eq!(formatted, input);
+        assert_eq!(format(&formatted, &QueryParams::None, &options), formatted);
+    }
+
+    #[test]
+    fn it_preserves_postgresql_string_continuations_at_the_inline_block_limit() {
+        let options = FormatOptions {
+            dialect: Dialect::PostgreSql,
+            max_inline_block: 9,
+            ..Default::default()
+        };
+        let formatted = format("SELECT concat('a'\n'b');", &QueryParams::None, &options);
+        assert_eq!(formatted, "SELECT\n  concat('a'\n    'b');");
+        assert_eq!(format(&formatted, &QueryParams::None, &options), formatted);
+    }
+
+    #[test]
+    fn it_does_not_create_other_postgresql_string_continuations() {
+        let input = "SELECT 'a'\n'b';";
+        for dialect in [Dialect::Generic, Dialect::SQLServer] {
+            let options = FormatOptions {
+                dialect,
+                ..Default::default()
+            };
+            assert_eq!(
+                format(input, &QueryParams::None, &options),
+                "SELECT\n  'a' 'b';"
+            );
+        }
+
+        let options = FormatOptions {
+            dialect: Dialect::PostgreSql,
+            ..Default::default()
+        };
+        for (input, expected) in [
+            ("SELECT 'a' \t 'b';", "SELECT\n  'a' 'b';"),
+            ("SELECT 'a'\n\"label\";", "SELECT\n  'a' \"label\";"),
+        ] {
+            assert_eq!(format(input, &QueryParams::None, &options), expected);
+        }
     }
 
     #[test]

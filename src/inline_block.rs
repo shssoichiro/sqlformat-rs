@@ -1,4 +1,5 @@
-use crate::tokenizer::{Token, TokenKind};
+use crate::Dialect;
+use crate::tokenizer::{Token, TokenKind, is_string_continuation_whitespace};
 
 pub(crate) struct BlockInfo {
     length: usize,
@@ -44,8 +45,13 @@ impl InlineBlock {
             && (!info.has_reseved_tokens || info.length <= self.reserved_limit)
     }
 
-    pub fn begin_if_possible(&mut self, tokens: &[Token<'_>], index: usize) -> bool {
-        let info = self.build_info(tokens, index);
+    pub fn begin_if_possible(
+        &mut self,
+        tokens: &[Token<'_>],
+        index: usize,
+        dialect: Dialect,
+    ) -> bool {
+        let info = self.build_info(tokens, index, dialect);
         if self.level == 0 && self.is_inline_block(&info) {
             self.level = 1;
         } else if self.level > 0 {
@@ -75,7 +81,7 @@ impl InlineBlock {
         self.info.last().map_or(0, |info| info.length)
     }
 
-    fn build_info(&self, tokens: &[Token<'_>], index: usize) -> BlockInfo {
+    fn build_info(&self, tokens: &[Token<'_>], index: usize, dialect: Dialect) -> BlockInfo {
         let mut length = 0;
         let mut level = 0;
         let mut top_level_token_span = 0;
@@ -84,8 +90,17 @@ impl InlineBlock {
         let mut has_forbidden_tokens = false;
         let mut has_reseved_tokens = false;
 
-        for token in &tokens[index..] {
-            length += token.value.len();
+        for (offset, token) in tokens[index..].iter().enumerate() {
+            // Ignore indentation added at a required newline so reformatting makes
+            // the same inline-block decision.
+            length += if dialect == Dialect::PostgreSql
+                && token.kind == TokenKind::Whitespace
+                && is_string_continuation_whitespace(tokens, index + offset)
+            {
+                1
+            } else {
+                token.value.len()
+            };
             match token.kind {
                 TokenKind::ReservedTopLevel | TokenKind::ReservedTopLevelNoIndent => {
                     if start_top_level != -1 {

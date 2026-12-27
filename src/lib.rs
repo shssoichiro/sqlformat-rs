@@ -2227,6 +2227,41 @@ mod tests {
     }
 
     #[test]
+    fn it_recognizes_uppercase_scientific_notation() {
+        let input = "SELECT 1E-7, 1.5E3, 2E+7 FROM t";
+        let options = FormatOptions::default();
+        let expected = indoc!(
+            "
+            SELECT
+              1E-7,
+              1.5E3,
+              2E+7
+            FROM
+              t"
+        );
+
+        assert_eq!(format(input, &QueryParams::None, &options), expected);
+    }
+
+    #[test]
+    fn it_recognizes_hex_octal_and_binary_numbers() {
+        let input = "SELECT 0x1F, 0Xff, 0o17, 0b101 FROM t";
+        let options = FormatOptions::default();
+        let expected = indoc!(
+            "
+            SELECT
+              0x1F,
+              0Xff,
+              0o17,
+              0b101
+            FROM
+              t"
+        );
+
+        assert_eq!(format(input, &QueryParams::None, &options), expected);
+    }
+
+    #[test]
     fn it_keeps_double_dollar_signs_together() {
         let input = "CREATE FUNCTION abc() AS $$ SELECT * FROM table $$ LANGUAGE plpgsql;";
         let options = FormatOptions::default();

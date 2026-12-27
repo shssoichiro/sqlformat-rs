@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 use unicode_categories::UnicodeCategories;
 use winnow::Result;
-use winnow::ascii::{Caseless, digit0, digit1, till_line_ending};
+use winnow::ascii::{Caseless, digit0, digit1, hex_digit1, oct_digit1, till_line_ending};
 use winnow::combinator::{alt, delimited, dispatch, eof, fail, opt, peek, terminated};
 use winnow::error::ContextError;
 use winnow::error::ParserError;
@@ -435,7 +435,10 @@ fn get_escaped_placeholder_key<'a>(key: &'a str, quote_char: &str) -> Cow<'a, st
 }
 
 fn get_number_token<'i>(input: &mut &'i str) -> Result<Token<'i>> {
-    (opt("-"), alt((scientific_notation, decimal_number, digit1)))
+    (
+        opt("-"),
+        alt((radix_number, scientific_notation, decimal_number, digit1)),
+    )
         .take()
         .parse_next(input)
         .map(|token| Token {
@@ -446,6 +449,16 @@ fn get_number_token<'i>(input: &mut &'i str) -> Result<Token<'i>> {
         })
 }
 
+// Hexadecimal, octal and binary literals, such as `0x1F`, `0o17` and `0b101`
+fn radix_number<'i>(input: &mut &'i str) -> Result<&'i str> {
+    alt((
+        ("0", one_of(('x', 'X')), hex_digit1).take(),
+        ("0", one_of(('o', 'O')), oct_digit1).take(),
+        ("0", one_of(('b', 'B')), take_while(1.., ('0', '1'))).take(),
+    ))
+    .parse_next(input)
+}
+
 fn decimal_number<'i>(input: &mut &'i str) -> Result<&'i str> {
     (digit1, ".", digit0).take().parse_next(input)
 }
@@ -453,7 +466,7 @@ fn decimal_number<'i>(input: &mut &'i str) -> Result<&'i str> {
 fn scientific_notation<'i>(input: &mut &'i str) -> Result<&'i str> {
     (
         alt((decimal_number, digit1)),
-        "e",
+        one_of(('e', 'E')),
         opt(one_of(('-', '+'))),
         digit1,
     )

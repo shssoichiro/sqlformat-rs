@@ -1923,6 +1923,23 @@ mod tests {
     }
 
     #[test]
+    fn it_keeps_string_prefixes_with_the_string() {
+        let strings = [
+            "B'1010'",
+            "b'1010'",
+            "n'value'",
+            "e'it\\'s'",
+            "U&'d\\0061t\\+000061'",
+            "u&'it''s'",
+            "U&\"d\\0061ta\"",
+        ];
+        let options = FormatOptions::default();
+        for string in strings {
+            assert_eq!(format(string, &QueryParams::None, &options), string);
+        }
+    }
+
+    #[test]
     fn it_formats_select_query_with_outer_apply() {
         let input = "SELECT a, b FROM t OUTER APPLY fn(t.id)";
         let options = FormatOptions::default();

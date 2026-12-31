@@ -243,17 +243,21 @@ pub fn take_till_escaping<'a>(
 // 3. double quoted string using "" or \" to escape
 // 4. single quoted string using '' or \' to escape
 // 5. national character quoted string using N'' or N\' to escape
-// 6. hex(blob literal) does not need to escape
+// 6. hex(blob literal) and bit strings do not need to escape
+// 7. unicode escape string or identifier using U&'' or U&""
 fn get_string_token<'i>(input: &mut &'i str, dialect: Dialect) -> Result<Token<'i>> {
     dispatch! {any;
         '`' => (take_till_escaping('`', &['`']), any).void(),
         '[' if dialect == Dialect::SQLServer => (take_till_escaping(']', &[']']), any).void(),
         '"' => (take_till_escaping('"', &['"', '\\']), any).void(),
         '\'' => (take_till_escaping('\'', &['\'', '\\']), any).void(),
-        'N' => ('\'', take_till_escaping('\'', &['\'', '\\']), any).void(),
-        'E' => ('\'', take_till_escaping('\'', &['\'', '\\']), any).void(),
-        'x' => ('\'', take_till_escaping('\'', &[]), any).void(),
-        'X' => ('\'', take_till_escaping('\'', &[]), any).void(),
+        'N' | 'n' => ('\'', take_till_escaping('\'', &['\'', '\\']), any).void(),
+        'E' | 'e' => ('\'', take_till_escaping('\'', &['\'', '\\']), any).void(),
+        'X' | 'x' | 'B' | 'b' => ('\'', take_till_escaping('\'', &[]), any).void(),
+        'U' | 'u' => ('&', alt((
+            ('\'', take_till_escaping('\'', &['\'']), any).void(),
+            ('"', take_till_escaping('"', &['"']), any).void(),
+        ))).void(),
         _ => fail,
     }
     .take()
